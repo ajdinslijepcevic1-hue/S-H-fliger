@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Service-Rapport - Schlüsseldienst Häfliger AG</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        /* Fix für verschobene Checkboxen im PDF */
+        input[type="checkbox"], input[type="radio"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background-color: #fff;
+            margin: 0;
+            font: inherit;
+            color: currentColor;
+            width: 1.15em;
+            height: 1.15em;
+            border: 1px solid #94a3b8;
+            border-radius: 0.15em;
+            display: grid;
+            place-content: center;
+        }
+
+        input[type="radio"] {
+            border-radius: 50%;
+        }
+
+        input[type="checkbox"]::before, input[type="radio"]::before {
+            content: "";
+            width: 0.65em;
+            height: 0.65em;
+            transform: scale(0);
+            transition: 120ms transform ease-in-out;
+            box-shadow: inset 1em 1em #1e293b;
+            background-color: CanvasText;
+        }
+
+        input[type="checkbox"]:checked::before, input[type="radio"]:checked::before {
+            transform: scale(1);
+        }
+
+        input[type="checkbox"]::before {
+            transform-origin: bottom left;
+            clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+        }
+
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white !important; padding: 0 !important; margin: 0 !important; }
+            .shadow-xl { box-shadow: none !important; }
+            .my-4 { margin: 0 !important; }
+        }
+        
+        .signature-box {
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f8fafc;
+            cursor: pointer;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .signature-box img {
+            max-height: 100%;
+            max-width: 100%;
+            object-fit: contain;
+        }
+
+        #signature-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            z-index: 1000;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        #canvas-container {
+            background: white;
+            width: 100%;
+            max-width: 500px;
+            border-radius: 12px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        canvas {
+            touch-action: none;
+            cursor: crosshair;
+            background: white;
+            width: 100%;
+        }
+
+        .table-input {
+            width: 100%;
+            padding: 2px;
+            border: none;
+            text-align: right;
+            background: transparent;
+        }
+
+        input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+        
+        .section-title {
+            background: #1e293b;
+            color: white;
+            padding: 4px 12px;
+            font-weight: bold;
+            text-transform: uppercase;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+
+        /* Verhindert Abschneiden auf Mobilgeräten während der PDF-Erstellung */
+        .pdf-preparing {
+            width: 1024px !important;
+            max-width: none !important;
+            position: absolute;
+            left: 0;
+            top: 0;
+            z-index: -100;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen pb-24 font-sans">
+
+    <!-- Signature Modal -->
+    <div id="signature-modal">
+        <div id="canvas-container">
+            <div class="p-4 bg-slate-800 text-white flex justify-between items-center">
+                <span class="font-bold">Unterschrift leisten</span>
+                <button onclick="closeSignature()" class="text-white text-2xl">&times;</button>
+            </div>
+            <canvas id="sig-canvas"></canvas>
+            <div class="p-4 flex gap-2 bg-gray-100">
+                <button onclick="clearCanvas()" class="flex-1 py-3 bg-gray-300 rounded font-bold uppercase text-xs">Löschen</button>
+                <button onclick="saveSignature()" class="flex-1 py-3 bg-yellow-500 rounded font-bold uppercase text-xs">Speichern</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="rapport-container" class="max-w-4xl mx-auto bg-white shadow-xl my-4 text-[11px] leading-tight">
+        
+        <!-- Header -->
+        <div class="p-6 flex justify-between items-start border-b-2 border-yellow-500">
+            <div>
+                <h1 class="text-xl font-bold uppercase tracking-tighter text-slate-800">Schlüsseldienst Häfliger AG</h1>
+                <p class="text-[10px] text-gray-600">Notfall-Service & Sicherheitstechnik | info@haefliger-ag.ch</p>
+            </div>
+            <div class="text-right">
+                <div class="bg-yellow-500 text-slate-900 px-3 py-1 font-bold rounded mb-1 inline-block uppercase">Service-Rapport</div>
+                <p class="text-[10px] font-mono">Auftrags-Nr: <span class="font-bold">52375</span></p>
+            </div>
+        </div>
+
+        <form id="rapport-form" class="p-6 space-y-4">
+            
+            <!-- 1. Auftraggeber / Einsatzort -->
+            <section>
+                <div class="section-title">Auftraggeber / Einsatzort</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border p-3 rounded">
+                    <div class="space-y-2">
+                        <div class="flex flex-wrap gap-2 text-[10px]">
+                            <label class="flex items-center gap-1"><input type="checkbox"> Eigentümer</label>
+                            <label class="flex items-center gap-1"><input type="checkbox"> Mieter</label>
+                            <label class="flex items-center gap-1"><input type="checkbox"> Hausdienst</label>
+                            <label class="flex items-center gap-1"><input type="checkbox"> Verwaltung</label>
+                            <label class="flex items-center gap-1"><input type="checkbox"> Versicherung</label>
+                            <div class="flex items-center gap-1">andere: <input type="text" class="border-b w-24 outline-none"></div>
+                        </div>
+                        <div class="flex gap-4 border-t pt-1">
+                            <label class="flex items-center gap-1"><input type="radio" name="anrede"> Herr</label>
+                            <label class="flex items-center gap-1"><input type="radio" name="anrede"> Frau</label>
+                            <label class="flex items-center gap-1"><input type="radio" name="anrede"> Firma</label>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="text" placeholder="Vorname / Name" class="border-b outline-none py-1">
+                            <input type="text" placeholder="Firma" class="border-b outline-none py-1">
+                        </div>
+                        <input type="text" placeholder="Strasse, Nr." class="w-full border-b outline-none py-1">
+                        <div class="flex gap-2">
+                            <input type="text" placeholder="PLZ Ort" class="flex-1 border-b outline-none py-1">
+                        </div>
+                    </div>
+                    <div class="space-y-2">
+                        <input type="text" placeholder="Telefon" class="w-full border-b outline-none py-1">
+                        <input type="email" placeholder="E-Mail" class="w-full border-b outline-none py-1">
+                        <div class="grid grid-cols-2 gap-1 text-[10px]">
+                            <label class="flex items-center gap-1"><input type="checkbox"> Folgeauftrag</label>
+                            <label class="flex items-center gap-1"><input type="checkbox"> Offerte</label>
+                        </div>
+                        <label class="flex items-center gap-1 font-bold text-red-700 text-[9px]">
+                            <input type="checkbox"> Schliesssystem/Türe bereits vor Arbeitsbeginn beschädigt.
+                        </label>
+                        <label class="flex items-center gap-1 text-[9px]">
+                            <input type="checkbox"> AGBs (Rückseite) vor Aufnahme der Arbeiten gelesen.
+                        </label>
+                        <p class="text-[9px] italic text-gray-500 mt-1">Mit der Unterzeichnung bestätige ich, den Auftrag an Schlüsseldienst Häfliger AG erteilt zu haben.</p>
+                        <div class="flex gap-2 items-end pt-1">
+                            <input type="text" id="auto-date" class="border-b outline-none w-1/2 text-[10px]" placeholder="Ort, Datum">
+                            <div id="sig-box-kunde-top" class="signature-box flex-1 !h-12" onclick="openSignature('sig-box-kunde-top')">
+                                <span class="text-[8px] text-gray-400">Unterschrift Auftraggeber</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. Ausführung -->
+            <section>
+                <div class="section-title">Ausführung</div>
+                <div class="border p-3 rounded space-y-3">
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-[10px]">
+                        <div>Beginn: <input type="time" class="border rounded p-0.5 ml-1"></div>
+                        <div>Ende: <input type="time" class="border rounded p-0.5 ml-1"></div>
+                        <div class="col-span-2">Auftrag abgeschlossen: 
+                            <label class="ml-1 inline-flex items-center gap-1"><input type="radio" name="abschl"> ja</label>
+                            <label class="ml-1 inline-flex items-center gap-1"><input type="radio" name="abschl"> nein</label>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1 text-[9px]">
+                        <label class="flex items-center gap-1"><input type="checkbox"> Zerstörungsfreie Öffnung</label>
+                        <label class="flex items-center gap-1 font-bold"><input type="checkbox"> Zerstörungsfreie Öffnung nicht möglich</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Schlüssel verloren</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Schlüssel gestohlen</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Schlüssel abgebrochen</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Schlüssel steckt von innen</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Schaden durch Dritte</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Zylinder wechseln</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Zylinder blockiert</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Einsteckschloss blockiert</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Einsteckschloss Federbruch</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Einbruch/Schadensbehebung</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Tür verzogen</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Tür zugefallen</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Material Schwäche/Abnutzung</label>
+                        <label class="flex items-center gap-1"><input type="checkbox"> Material Lieferung/Montage</label>
+                        <div class="flex items-center gap-1">andere: <input type="text" class="border-b flex-1 outline-none"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. Kostenzusammenstellung -->
+            <section>
+                <div class="section-title">Kostenzusammenstellung / Preise / RECHNUNG</div>
+                <table class="w-full border-collapse border border-gray-300 text-[10px]">
+                    <thead class="bg-gray-100 uppercase">
+                        <tr>
+                            <th class="border p-1 w-8 text-center">Anz.</th>
+                            <th class="border p-1">Leistungsbeschreibung / Bemerkung</th>
+                            <th class="border p-1 w-20 text-right">Einzel CHF</th>
+                            <th class="border p-1 w-20 text-right">Gesamt CHF</th>
+                        </tr>
+                    </thead>
+                    <tbody id="invoice-body">
+                        <!-- Tarife -->
+                        <tr>
+                            <td class="border p-0.5 text-center"><input type="number" class="w-full text-center outline-none bg-transparent" oninput="recalc()"></td>
+                            <td class="border p-1"><b>Türöffnungspauschale Tarif A</b><br><span class="text-[8px] text-gray-500">Inkl. Anfahrt, Disposition und 0.5 Std Arbeit</span></td>
+                            <td class="border p-1 text-right">319.00</td>
+                            <td class="border p-0.5"><input type="number" step="0.05" class="table-input item-total" oninput="recalc()"></td>
+                        </tr>
+                        <tr>
+                            <td class="border p-0.5 text-center"><input type="number" class="w-full text-center outline-none bg-transparent" oninput="recalc()"></td>
+                            <td class="border p-1"><b>Türöffnungspauschale Tarif B</b><br><span class="text-[8px] text-gray-500">Inkl. Anfahrt, Disposition und 0.5 Std Arbeit</span></td>
+                            <td class="border p-1 text-right">419.00</td>
+                            <td class="border p-0.5"><input type="number" step="0.05" class="table-input item-total" oninput="recalc()"></td>
+                        </tr>
+                        <tr>
+                            <td class="border p-0.5 text-center"><input type="number" class="w-full text-center outline-none bg-transparent" oninput="recalc()"></td>
+                            <td class="border p-1"><b>Türöffnungspauschale Tarif C</b><br><span class="text-[8px] text-gray-500">Inkl. Anfahrt, Disposition und 0.5 Std Arbeit</span></td>
+                            <td class="border p-1 text-right">519.00</td>
+                            <td class="border p-0.5"><input type="number" step="0.05" class="table-input item-total" oninput="recalc()"></td>
+                        </tr>
+                        <tr>
+                            <td class="border p-0.5 text-center"><input type="number" class="w-full text-center outline-none bg-transparent" oninput="recalc()"></td>
+                            <td class="border p-1"><b>Zusätzliche Arbeitszeit pro Stunde</b><br><span class="text-[8px] text-gray-500">A: 136.- (34.-/0.25h) | B & C: 160.- (40.-/0.25h)</span></td>
+                            <td class="border p-1 text-right"><input type="number" class="w-full text-right outline-none"></td>
+                            <td class="border p-0.5"><input type="number" step="0.05" class="table-input item-total" oninput="recalc()"></td>
+                        </tr>
+                        <tr class="bg-gray-50">
+                            <td class="border p-0.5 text-center"><input type="number" class="w-full text-center outline-none bg-transparent" oninput="recalc()"></td>
+                            <td class="border p-1 font-bold italic">Storno (50% der Türöffnungspauschale A, B oder C)</td>
+                            <td class="border p-1 text-right">Varia</td>
+                            <td class="border p-0.5"><input type="number" step="0.05" class="table-input item-total" oninput="recalc()"></td>
+                        </tr>
+                        <tr>
+                            <td class="border p-0.5 text-center"><input type="number" class="w-full text-center outline-none bg-transparent" oninput="recalc()"></td>
+                            <td class="border p-1"><b>Folgeauftrag</b><br><span class="text-[8px] text-gray-500">Einsatz inkl. Anfahrt, Disposition und 0.5 Std Arbeit</span></td>
+                            <td class="border p-1 text-right">219.00</td>
+                            <td class="border p-0.5"><input type="number" step="0.05" class="table-input item-total" oninput="recalc()"></td>
+                        </tr>
+                        <tr>
+                            <td class="border p-0.5 text-center"><input type="number" class="w-full text-center outline-none bg-transparent" oninput="recalc()"></td>
+                            <td class="border p-1"><b>Auftrag, Beratung, mit Bestellung</b><br><span class="text-[8px] text-gray-500">Beraten, abmessen, 2 Anfahrten, inkl. 1 Std Montage</span></td>
+                            <td class="border p-1 text-right">299.00</td>
+                            <td class="border p-0.5"><input type="number" step="0.05" class="table-input item-total" oninput="recalc()"></td>
+                        </tr>
+                        <!-- Material -->
+                        <tr>
+                            <td class="border p-0.5 text-center"><input type="number" class="w-full text-center outline-none bg-transparent" oninput="recalc()"></td>
+                            <td class="border p-1">
+                                <div class="font-bold">Material Zylinder / Einsteckschloss / Schlüssel</div>
+                                <div class="flex flex-wrap gap-2 text-[8px] mt-1 items-center">
+                                    <label class="flex items-center gap-1"><input type="checkbox"> Vox</label>
+                                    <label class="flex items-center gap-1"><input type="checkbox"> Kaba 20</label>
+                                    <label class="flex items-center gap-1"><input type="checkbox"> Kaba Star</label>
+                                    <label class="flex items-center gap-1"><input type="checkbox"> KESO</label>
+                                    <label class="flex items-center gap-1 ml-2"><input type="checkbox"> Glutz</label>
+                                    <label class="flex items-center gap-1"><input type="checkbox"> MSL</label>
+                                    <input type="text" placeholder="andere..." class="border-b w-20 outline-none h-4">
+                                </div>
+                            </td>
+                            <td class="border p-1 text-right"><input type="number" class="w-full text-right outline-none"></td>
+                            <td class="border p-0.5"><input type="number" step="0.05" class="table-input item-total" oninput="recalc()"></td>
+                        </tr>
+                        <tr>
+                            <td class="border p-0.5 text-center"><input type="number" class="w-full text-center outline-none bg-transparent" oninput="recalc()"></td>
+                            <td class="border p-1 italic">Miete Zylinder / Einsteckschloss / Kleinmaterial</td>
+                            <td class="border p-1 text-right">50.00</td>
+                            <td class="border p-0.5"><input type="number" step="0.05" class="table-input item-total" oninput="recalc()"></td>
+                        </tr>
+                        <tr>
+                            <td class="border p-0.5 text-center"><input type="number" class="w-full text-center outline-none bg-transparent" oninput="recalc()"></td>
+                            <td class="border p-1">Administrativer Aufwand (Papier/elektronisch)</td>
+                            <td class="border p-1 text-right">20.00</td>
+                            <td class="border p-0.5"><input type="number" step="0.05" class="table-input item-total" oninput="recalc()"></td>
+                        </tr>
+                    </tbody>
+                    <tfoot class="bg-gray-100 font-bold">
+                        <tr>
+                            <td colspan="3" class="border p-1 text-right uppercase">Rechnungssumme CHF</td>
+                            <td class="border p-1 text-right" id="subtotal">0.00</td>
+                        </tr>
+                        <tr>
+                            <td colspan="3" class="border p-1 text-right uppercase">MwSt. 8.1%</td>
+                            <td class="border p-1 text-right" id="tax">0.00</td>
+                        </tr>
+                        <tr class="bg-slate-800 text-white">
+                            <td colspan="3" class="border p-1 text-right uppercase">Rechnungstotal CHF</td>
+                            <td class="border p-1 text-right" id="grandtotal">0.00</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </section>
+
+            <!-- 4. Abschluss -->
+            <section>
+                <div class="section-title">Abschluss</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border p-3 rounded">
+                    <div class="space-y-2">
+                        <div class="space-y-1 text-[10px]">
+                            <label class="flex items-center gap-2 text-green-700 font-bold"><input type="radio" name="schaden"> Techniker hat keinen Schaden gemacht</label>
+                            <label class="flex items-center gap-2 text-red-700 font-bold"><input type="radio" name="schaden"> Techniker hat Schäden gemacht</label>
+                            <label class="flex items-center gap-2 italic"><input type="checkbox"> Reparatur ohne Garantie</label>
+                        </div>
+                        <div class="pt-2 border-t">
+                            <p class="font-bold text-[10px] uppercase text-gray-500 mb-1">Anzahlung / Restbetrag:</p>
+                            <div class="flex flex-wrap gap-2 text-[9px]">
+                                <label class="flex items-center gap-1"><input type="checkbox"> bar</label>
+                                <label class="flex items-center gap-1"><input type="checkbox"> Karte</label>
+                                <label class="flex items-center gap-1"><input type="checkbox"> Rechnung</label>
+                                <span class="ml-2">Restbetrag: <input type="text" class="border-b w-16 outline-none h-3"></span>
+                            </div>
+                        </div>
+                        <textarea placeholder="Bemerkungen / abw. Rechnungsadresse..." class="w-full h-16 border p-1 rounded text-[10px] outline-none mt-2"></textarea>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="text-center">
+                            <div id="sig-box-kunde" class="signature-box" onclick="openSignature('sig-box-kunde')">
+                                <span class="text-[8px] text-gray-400">Kunde</span>
+                            </div>
+                            <span class="text-[8px] uppercase font-bold text-gray-400 mt-1 block">Unterschrift Kunde</span>
+                        </div>
+                        <div class="text-center">
+                            <div id="sig-box-techniker" class="signature-box" onclick="openSignature('sig-box-techniker')">
+                                <span class="text-[8px] text-gray-400">Techniker</span>
+                            </div>
+                            <span class="text-[8px] uppercase font-bold text-gray-400 mt-1 block">Unterschrift Techniker</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </form>
+    </div>
+
+    <!-- Actions -->
+    <div class="fixed bottom-0 left-0 right-0 bg-white/95 border-t p-4 no-print shadow-2xl z-50">
+        <div class="max-w-4xl mx-auto flex gap-3">
+            <button id="pdf-btn" onclick="generatePDF()" class="flex-1 bg-yellow-500 text-slate-900 py-3 rounded-lg font-bold hover:bg-yellow-600 transition shadow-lg uppercase text-xs">
+                PDF Speichern & Teilen
+            </button>
+            <button onclick="location.reload()" class="bg-gray-200 text-gray-600 px-6 py-3 rounded-lg hover:bg-red-50 transition text-xs">
+                Reset
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const now = new Date();
+        document.getElementById('auto-date').value = "Schwyz, " + now.toLocaleDateString('de-CH');
+
+        let currentTargetBox = null;
+        const canvas = document.getElementById('sig-canvas');
+        const ctx = canvas.getContext('2d');
+        let drawing = false;
+
+        function openSignature(boxId) {
+            currentTargetBox = document.getElementById(boxId);
+            document.getElementById('signature-modal').style.display = 'flex';
+            canvas.width = document.getElementById('canvas-container').offsetWidth;
+            canvas.height = 300;
+            ctx.lineWidth = 2.5;
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#1e293b';
+        }
+
+        function closeSignature() {
+            document.getElementById('signature-modal').style.display = 'none';
+            clearCanvas();
+        }
+
+        function clearCanvas() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
+
+        function saveSignature() {
+            const dataURL = canvas.toDataURL('image/png');
+            currentTargetBox.innerHTML = `<img src="${dataURL}">`;
+            closeSignature();
+        }
+
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX - rect.left, y: clientY - rect.top };
+        }
+
+        canvas.addEventListener('mousedown', (e) => { drawing = true; const pos = getPos(e); ctx.beginPath(); ctx.moveTo(pos.x, pos.y); });
+        canvas.addEventListener('mousemove', (e) => { if(!drawing) return; const pos = getPos(e); ctx.lineTo(pos.x, pos.y); ctx.stroke(); });
+        canvas.addEventListener('mouseup', () => drawing = false);
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); drawing = true; const pos = getPos(e); ctx.beginPath(); ctx.moveTo(pos.x, pos.y); });
+        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); if(!drawing) return; const pos = getPos(e); ctx.lineTo(pos.x, pos.y); ctx.stroke(); });
+        canvas.addEventListener('touchend', () => drawing = false);
+
+        function recalc() {
+            let sub = 0;
+            document.querySelectorAll('.item-total').forEach(inp => {
+                sub += parseFloat(inp.value) || 0;
+            });
+            const tax = sub * 0.081;
+            document.getElementById('subtotal').innerText = sub.toFixed(2);
+            document.getElementById('tax').innerText = tax.toFixed(2);
+            document.getElementById('grandtotal').innerText = (sub + tax).toFixed(2);
+        }
+
+        async function generatePDF() {
+            const btn = document.getElementById('pdf-btn');
+            const element = document.getElementById('rapport-container');
+            const originalText = btn.innerText;
+            btn.innerText = "Verarbeite...";
+            btn.disabled = true;
+
+            // WICHTIG: Seite ganz nach oben scrollen
+            window.scrollTo(0,0);
+
+            // Temporäre Fixierung der Breite für Mobilgeräte
+            element.classList.add('pdf-preparing');
+
+            setTimeout(async () => {
+                try {
+                    const canvasPDF = await html2canvas(element, { 
+                        scale: 2, 
+                        useCORS: true, 
+                        backgroundColor: '#ffffff',
+                        logging: false,
+                        windowWidth: 1024 // Simuliert Desktop-Breite für korrekte Rendervorschau
+                    });
+
+                    const imgData = canvasPDF.toDataURL('image/png');
+                    const { jsPDF } = window.jspdf;
+                    const doc = new jsPDF('p', 'mm', 'a4');
+                    
+                    const pdfWidth = doc.internal.pageSize.getWidth();
+                    const pdfHeight = (canvasPDF.height * pdfWidth) / canvasPDF.width;
+                    
+                    doc.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+                    doc.save(`Rapport_52375_${new Date().toISOString().slice(0,10)}.pdf`);
+                } catch (e) { 
+                    console.error(e);
+                    alert("PDF-Fehler: Bitte versuchen Sie es erneut."); 
+                } finally {
+                    element.classList.remove('pdf-preparing');
+                    btn.innerText = originalText;
+                    btn.disabled = false;
+                }
+            }, 500); // Kurze Verzögerung für das Layout-Adjustment
+        }
+    </script>
+</body>
+</html>
